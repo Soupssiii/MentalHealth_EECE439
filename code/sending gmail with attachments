@@ -1,0 +1,49 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Mon Apr 14 20:37:05 2025
+
+@author: Mohammad
+"""
+
+import streamlit as st
+import smtplib
+from email.message import EmailMessage
+
+# Page configuration
+st.set_page_config(page_title="📧 Gmail Email Sender", layout="centered")
+
+st.title("📧 Send Email via Gmail")
+
+# Input fields
+to_email = st.text_input("Recipient Email")
+subject = st.text_input("Subject")
+body = st.text_area("Email Body")
+file = st.file_uploader("Attach a file", type=None)
+
+# Email credentials
+your_email = st.text_input("Your Gmail", placeholder="example@gmail.com")
+your_app_password = st.text_input("App Password", type="password")
+
+if st.button("Send Email"):
+    if not all([to_email, subject, body, your_email, your_app_password]):
+        st.error("Please fill in all fields.")
+    else:
+        try:
+            msg = EmailMessage()
+            msg["Subject"] = subject
+            msg["From"] = your_email
+            msg["To"] = to_email
+            msg.set_content(body)
+
+            if file:
+                file_data = file.read()
+                msg.add_attachment(file_data, maintype='application', subtype='octet-stream', filename=file.name)
+
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465) as smtp:
+                smtp.login(your_email, your_app_password)
+                smtp.send_message(msg)
+
+            st.success("✅ Email sent successfully!")
+
+        except Exception as e:
+            st.error(f"❌ Failed to send email: {e}")

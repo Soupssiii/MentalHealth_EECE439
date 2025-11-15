@@ -1,0 +1,124 @@
+import pandas as pd
+from sklearn.preprocessing import LabelEncoder
+
+# Load the ADHD dataset
+adhd_data = pd.read_excel('/content/ADHD_Full_5000_Distribution_Balanced.xlsx')
+
+# Check the first few rows to verify the data
+print(adhd_data.head())
+
+
+
+from sklearn.preprocessing import LabelEncoder
+
+# Make sure all values are cleaned and string type
+adhd_data['Label'] = adhd_data['Label'].astype(str).str.strip().str.title()
+
+# Apply LabelEncoder to the full column
+label_encoder = LabelEncoder()
+adhd_data['Label'] = label_encoder.fit_transform(adhd_data['Label'])
+
+# Check the mapping
+print(dict(zip(label_encoder.classes_, label_encoder.transform(label_encoder.classes_))))
+
+
+
+# Check the column names to verify the correct column name for 'Label'
+print(adhd_data.columns)
+
+# Display the rows from 80 to 100 to check if the 'Label' column is encoded correctly
+print(adhd_data.loc[1:, ['Label']])
+
+# Check the unique values in the 'Label' column between rows 80 and 100 to confirm the encoding
+print(adhd_data.loc[1:, 'Label'].unique())
+
+# Check for missing values in the dataset
+missing_values = adhd_data.isnull().sum()
+
+# Display the columns with missing values and the number of missing values
+print(missing_values)
+
+from sklearn.preprocessing import StandardScaler
+
+# Define feature columns (everything except the label)
+X = adhd_data.drop(columns=['Label'])
+y = adhd_data['Label']  # Already encoded as 0/1
+
+# Apply standardization
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+# (Optional) Convert back to DataFrame to view
+import pandas as pd
+X_scaled_df = pd.DataFrame(X_scaled, columns=X.columns)
+X_scaled_df.head()
+
+
+from sklearn.model_selection import train_test_split
+import numpy as np
+
+# First: split off the 15% test set
+X_temp, X_test, y_temp, y_test = train_test_split(
+    X_scaled, y, test_size=0.15, random_state=42)
+
+# Then: split the remaining 85% into 70% train, 15% val
+X_train, X_val, y_train, y_val = train_test_split(
+    X_temp, y_temp, test_size=0.1765, random_state=42)  # 0.1765 * 85% ≈ 15%
+
+# Ensure all are NumPy arrays with correct types
+X_train = np.array(X_train).astype(np.float32)
+X_val = np.array(X_val).astype(np.float32)
+X_test = np.array(X_test).astype(np.float32)
+
+y_train = np.array(y_train).astype(int)
+y_val = np.array(y_val).astype(int)
+y_test = np.array(y_test).astype(int)
+
+# Confirm shapes
+print("Train:", X_train.shape, y_train.shape)
+print("Val:  ", X_val.shape, y_val.shape)
+print("Test: ", X_test.shape, y_test.shape)
+
+
+!pip install pytorch-tabnet
+
+
+
+from pytorch_tabnet.tab_model import TabNetClassifier
+from sklearn.metrics import accuracy_score, classification_report
+import numpy as np
+
+# Convert data to numpy arrays (TabNet requires numpy)
+X_train_tab = np.array(X_train)
+y_train_tab = np.array(y_train)
+X_val_tab = np.array(X_val)
+y_val_tab = np.array(y_val)
+X_test_tab = np.array(X_test)
+y_test_tab = np.array(y_test)
+
+# Initialize TabNet model
+tabnet_model = TabNetClassifier(verbose=1, seed=42)
+
+# Train the model
+tabnet_model.fit(
+    X_train_tab, y_train_tab,
+    eval_set=[(X_val_tab, y_val_tab)],
+    eval_name=['val'],
+    eval_metric=['accuracy'],
+    max_epochs=100,
+    patience=15,
+    batch_size=64,
+    virtual_batch_size=16,
+)
+
+
+# Predict probabilities instead of hard classes
+y_pred_probs = tabnet_model.predict_proba(X_test_tab)[:, 1]
+
+# Use a softer threshold like 0.5
+y_pred_tabnet = (y_pred_probs > 0.5).astype(int)
+
+# Evaluate
+acc = accuracy_score(y_test_tab, y_pred_tabnet)
+print(f"TabNet Accuracy (Threshold 0.5): {acc:.4f}")
+print(classification_report(y_test_tab, y_pred_tabnet))

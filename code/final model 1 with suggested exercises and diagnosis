@@ -1,0 +1,329 @@
+import streamlit as st
+import openai
+import pandas as pd
+import os
+import re
+from dotenv import load_dotenv
+
+# Load environment variables if available
+load_dotenv()
+
+# App title and description
+st.set_page_config(
+    page_title="Your AI Counselor",
+    page_icon="🧠",
+    layout="centered"
+)
+
+st.title("🧠 Your AI Counselor")
+st.markdown("This assistant uses a fine-tuned OpenAI model to provide mental health assessments based on your described symptoms.")
+
+# Add a plus button in the header to start a new chat
+st.markdown(
+    "<style>div.stButton > button:first-child { float: right; margin-right: 10px; }</style>",
+    unsafe_allow_html=True
+)
+
+if st.button("➕ New Chat"):
+    st.session_state.messages = [
+        {"role": "system", "content": "You are a mental health assistant that gives clear, confident mental health diagnoses ONLY when appropriate symptoms are described. For general greetings, statements of wellness, or unrelated queries, do NOT provide a diagnosis. Instead, acknowledge that you're here to help with mental health assessments if needed. When symptoms are described in detail, provide a single, clear diagnosis with your assessment. Use a compassionate, professional tone."}
+    ]
+    # Trigger a rerun using st.query_params
+    st.query_params.clear()
+
+# Initialize session state for chat history
+if "messages" not in st.session_state:
+    st.session_state.messages = [
+        {"role": "system", "content": "You are a mental health assistant that gives clear, confident mental health diagnoses ONLY when appropriate symptoms are described. For general greetings, statements of wellness, or unrelated queries, do NOT provide a diagnosis. Instead, acknowledge that you're here to help with mental health assessments if needed. When symptoms are described in detail, provide a single, clear diagnosis with your assessment. Use a compassionate, professional tone."}
+    ]
+
+# Initialize session state for storing chat sessions
+if "chat_sessions" not in st.session_state:
+    st.session_state.chat_sessions = []
+
+# Add a sidebar to display previous chat sessions
+st.sidebar.title("Previous Chats")
+
+# Function to save the current chat session
+if st.button("Save Chat"):
+    st.session_state.chat_sessions.append(st.session_state.messages.copy())
+    st.success("Chat saved!")
+
+# Display saved chat sessions in the sidebar
+for i, session in enumerate(st.session_state.chat_sessions):
+    if st.sidebar.button(f"Chat {i+1}"):
+        st.session_state.messages = session.copy()
+        # Instead of st.experimental_rerun(), we can clear and reset the session state
+        st.session_state['rerun'] = True
+
+# Check if rerun is needed
+if st.session_state.get('rerun', False):
+    st.session_state['rerun'] = False
+    # Instead of using st.experimental_set_query_params, we can use a workaround
+    # For example, you can use st.experimental_rerun() if available in your version
+    # or simply rely on session state changes to manage reruns
+    # st.experimental_rerun()  # Uncomment if available
+    pass  # Placeholder for rerun logic
+
+# Mapping of diagnoses to activities
+DIAGNOSIS_ACTIVITIES = {
+    "anxiety": "Here are some activities you might find helpful for managing anxiety: \n- Practice deep breathing exercises.\n- Engage in yoga or tai chi.\n- Maintain a regular sleep schedule.\n- Limit caffeine and alcohol intake.\n- Consider cognitive behavioral therapy (CBT).",
+    "depression": "Here are some activities you might find helpful for managing depression: \n- Engage in regular physical exercise.\n- Set small, achievable goals.\n- Spend time outdoors in nature.\n- Connect with supportive friends or family.\n- Consider professional therapy or counseling.",
+    "stress": "Here are some activities you might find helpful for managing stress: \n- Practice mindfulness or meditation.\n- Take breaks and practice time management.\n- Engage in hobbies or creative activities.\n- Maintain a balanced diet.\n- Consider relaxation techniques like progressive muscle relaxation.",
+    # Add more diagnoses and activities as needed
+}
+
+# Define DIAGNOSIS_RESOURCES with resources for each diagnosis
+DIAGNOSIS_RESOURCES = {
+    "anxiety": {
+        "Articles": [
+            "Understanding Anxiety: [Read more](https://www.anxiety.org/what-is-anxiety)"
+        ],
+        "Videos": [
+            "Mindfulness Meditation: [Watch](https://www.youtube.com/watch?v=ZToicYcHIOU)"
+        ]
+    },
+    "depression": {
+        "Articles": [
+            "Coping with Depression: [Read more](https://www.helpguide.org/articles/depression/coping-with-depression.htm)"
+        ],
+        "Videos": [
+            "Stress Management Techniques: [Watch](https://www.youtube.com/watch?v=1vx8iUvfyCY)"
+        ]
+    },
+    "stress": {
+        "Articles": [
+            "Managing Stress: [Read more](https://www.stress.org/10-tips-to-manage-stress)"
+        ],
+        "Videos": [
+            "Relaxation Techniques: [Watch](https://www.youtube.com/watch?v=1nZEdqcGVzo)"
+        ]
+    },
+    "personality disorder": {
+        "Articles": [
+            "Understanding Personality Disorders: [Read more](https://www.mentalhealth.org.uk/a-to-z/p/personality-disorders)"
+        ],
+        "Videos": [
+            "Personality Disorders Explained: [Watch](https://www.youtube.com/watch?v=8AqvB5XrZl8)"
+        ]
+    },
+    "adhd": {
+        "Articles": [
+            "Living with ADHD: [Read more](https://www.additudemag.com/what-is-adhd-symptoms-causes-treatments/)"
+        ],
+        "Videos": [
+            "ADHD and You: [Watch](https://www.youtube.com/watch?v=ji0hg1LduU8)"
+        ]
+    },
+    "ocd": {
+        "Articles": [
+            "Understanding OCD: [Read more](https://iocdf.org/about-ocd/)"
+        ],
+        "Videos": [
+            "OCD Explained: [Watch](https://www.youtube.com/watch?v=DhlRgwdDc-E)"
+        ]
+    }
+}
+
+# Extract diagnosis from response (assuming response contains diagnosis)
+# This is a placeholder logic to extract diagnosis
+# You might need to adjust this based on the actual response format
+def extract_diagnosis(response):
+    # Example pattern to extract diagnosis
+    match = re.search(r"\b(anxiety|depression|stress|adhd|personality disorder|ocd)\b", response, re.IGNORECASE)
+    return match.group(0).lower() if match else ""
+
+# Helper function to check if input is about symptoms
+def is_symptom_related(text):
+    # Use a pre-trained model to classify the input
+    openai.api_key = os.getenv("OPENAI_API_KEY")
+    
+    try:
+        response = openai.chat.completions.create(
+            model="gpt-3.5-turbo",
+            messages=[
+                {"role": "system", "content": "You are an AI that classifies text. Respond with only 'YES' if the text describes mental health symptoms, emotional distress, or psychological concerns that could warrant a mental health diagnosis. Respond with only 'NO' for greetings, statements of wellness, or unrelated queries."},
+                {"role": "user", "content": f"Text to classify: '{text}'"}
+            ],
+            temperature=0.1
+        )
+        result = response.choices[0].message.content.strip().upper()
+        return result == "YES"
+    except Exception as e:
+        st.error(f"Error in classification: {str(e)}")
+        # Default to symptom-related if classification fails
+        return True
+
+# Helper function to generate appropriate response
+def generate_response(messages):
+    openai.api_key = os.getenv("OPENAI_API_KEY")
+    
+    try:
+        response = openai.chat.completions.create(
+            model="gpt-3.5-turbo",
+            messages=messages,
+            temperature=0.3
+        )
+        return response.choices[0].message.content
+    except Exception as e:
+        st.error(f"Error: {str(e)}")
+        return "I'm sorry, I encountered an error while processing your request."
+
+# Display chat history
+for message in st.session_state.messages:
+    if message["role"] != "system":
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+# User input
+user_input = st.chat_input("Describe your symptoms or ask a question...")
+
+# Process user input
+if user_input:
+    # Add user message to chat history
+    st.session_state.messages.append({"role": "user", "content": user_input})
+    
+    # Display user message
+    with st.chat_message("user"):
+        st.markdown(user_input)
+    
+    # Display a spinner while waiting for the API response
+    with st.chat_message("assistant"):
+        with st.spinner("Processing..."):
+            # Check if input is symptom-related
+            symptom_related = is_symptom_related(user_input)
+            
+            if symptom_related:
+                # Prepare messages for diagnosis
+                diagnosis_messages = st.session_state.messages.copy()
+                
+                # Add the diagnosis question if it's about symptoms
+                diagnosis_messages.append(
+                    {"role": "user", "content": "Based on what I shared, what mental health condition do I most likely have?"}
+                )
+                
+                # Generate response
+                assistant_response = generate_response(diagnosis_messages)
+                
+                # Extract diagnosis from response
+                diagnosis = extract_diagnosis(assistant_response)
+                
+                # Display the diagnosis
+                response_content = f"\n\n**Predicted Diagnosis:** {diagnosis.capitalize()}"
+                
+                # Suggest activities based on diagnosis
+                activities = DIAGNOSIS_ACTIVITIES.get(diagnosis, "Here are some general activities to improve mental health: \n- Practice mindfulness or meditation.\n- Engage in regular physical exercise.\n- Maintain a balanced diet.\n- Connect with friends or family.\n- Consider professional therapy or counseling.")
+                response_content += f"\n\n**Suggested Activities:**\n{activities}"
+                
+                # Add resources based on diagnosis
+                resources = DIAGNOSIS_RESOURCES.get(diagnosis, {})
+                for category, items in resources.items():
+                    response_content += f"\n\n**{category}**"
+                    for item in items:
+                        response_content += f"\n- {item}"
+                
+                # Display the response
+                st.markdown(response_content)
+                st.session_state.messages.append({"role": "assistant", "content": response_content})
+            else:
+                # For non-symptom inputs, use appropriate responses based on input
+                lower_input = user_input.lower()
+                
+                if any(greeting in lower_input for greeting in ["hello", "hi", "hey", "greetings"]):
+                    assistant_response = "Hello! I'm a mental health assistant. I can help assess symptoms that might indicate mental health conditions. If you'd like an assessment, please describe any symptoms you're experiencing."
+                
+                elif any(positive in lower_input for positive in ["fine", "good", "great", "happy", "okay", "well", "alright"]):
+                    assistant_response = "I'm happy to hear you feel this way! If you ever have any mental health concerns or symptoms you'd like to discuss, I'm here to help."
+                
+                elif "no diagnosis" in lower_input:
+                    assistant_response = "I'm glad to hear you don't have any diagnosis. If you ever have concerns in the future, feel free to reach out."
+                
+                elif "how are you" in lower_input:
+                    assistant_response = "I'm functioning well, thank you for asking. I'm here to help with mental health assessments. If you have any symptoms or concerns you'd like to discuss, please let me know."
+                
+                elif any(help_term in lower_input for help_term in ["help", "what can you do", "how does this work"]):
+                    assistant_response = "I'm a specialized mental health assistant trained to recognize potential mental health conditions based on described symptoms. To use this service, please describe any symptoms or psychological concerns you're experiencing, and I'll provide a possible assessment."
+                
+                else:
+                    # Generic response for other non-symptom inputs
+                    assistant_response = "I'm here specifically to help with mental health assessments. If you'd like me to provide an assessment, please describe any symptoms or mental health concerns you're experiencing."
+                
+                # Display the response
+                st.markdown(assistant_response)
+                
+                # Add assistant response to chat history
+                st.session_state.messages.append({"role": "assistant", "content": assistant_response})
+
+# Check if awaiting activity response
+if st.session_state.get('awaiting_activity_response', False):
+    user_response = st.chat_input("Type 'yes' or 'no'...")
+    if user_response and user_response.lower() == "yes":
+        # Suggest activities based on diagnosis
+        activities = DIAGNOSIS_ACTIVITIES.get(st.session_state.diagnosis, "Here are some general activities to improve mental health: \n- Practice mindfulness or meditation.\n- Engage in regular physical exercise.\n- Maintain a balanced diet.\n- Connect with friends or family.\n- Consider professional therapy or counseling.")
+        st.markdown(activities)
+        st.session_state.messages.append({"role": "assistant", "content": activities})
+        
+        # Ask if user wants articles and videos
+        st.markdown("\nWould you like some articles and videos related to your condition? (yes/no)")
+        st.session_state.awaiting_activity_response = False
+        st.session_state.awaiting_resource_response = True
+    else:
+        st.session_state.awaiting_activity_response = False
+
+# Check if awaiting resource response
+if st.session_state.get('awaiting_resource_response', False):
+    user_response = st.chat_input("Type 'yes' or 'no'...")
+    if user_response and user_response.lower() == "yes":
+        # Add resources based on diagnosis
+        resources = DIAGNOSIS_RESOURCES.get(st.session_state.diagnosis, {})
+        for category, items in resources.items():
+            resource_text = f"\n\n**{category}**"
+            for item in items:
+                resource_text += f"\n- {item}"
+            st.markdown(resource_text)
+            st.session_state.messages.append({"role": "assistant", "content": resource_text})
+        st.session_state.awaiting_resource_response = False
+    else:
+        st.session_state.awaiting_resource_response = False
+
+# Add disclaimer at the bottom
+st.sidebar.divider()
+st.sidebar.caption(
+    "⚠️ **Disclaimer**: This tool provides automated mental health assessments based on a trained AI model. "
+    "It is not a substitute for professional medical advice, diagnosis, or treatment. "
+    "Always seek the advice of qualified health providers for any health concerns."
+)
+
+# Add Emergency Contacts section in the sidebar
+st.sidebar.title("Emergency Contacts (Lebanon)")
+emergency_contacts = [
+    "Embrace Lifeline: 1564",
+    "Lebanese Red Cross: 140",
+    "IDRAAC: [Visit website](https://www.idraac.org/)"
+]
+
+for contact in emergency_contacts:
+    st.sidebar.markdown(contact)
+
+# Remove accessibility features
+# st.sidebar.title("Accessibility Options")
+
+# Adjustable text size
+# text_size = st.sidebar.slider("Text Size", 10, 30, 16)
+# st.markdown(f"<style>.stMarkdown, .stTextInput, .stButton, .stSidebar, .stChatMessage {{ font-size: {text_size}px; }}</style>", unsafe_allow_html=True)
+
+# High-contrast mode
+# high_contrast = st.sidebar.checkbox("High Contrast Mode")
+# if high_contrast:
+#     st.markdown(
+#         "<style>body { background-color: #000; color: #FFF; } .stButton>button { background-color: #FFF; color: #000; }</style>",
+#         unsafe_allow_html=True
+#     )
+
+# Remove the reset button
+# if st.sidebar.button("Reset Conversation"):
+#     st.session_state.messages = [
+#         {"role": "system", "content": "You are a mental health assistant that gives clear, confident mental health diagnoses ONLY when appropriate symptoms are described. For general greetings, statements of wellness, or unrelated queries, do NOT provide a diagnosis. Instead, acknowledge that you're here to help with mental health assessments if needed. When symptoms are described in detail, provide a single, clear diagnosis with your assessment. Use a compassionate, professional tone."}
+#     ]
+#     # Trigger a rerun using st.experimental_set_query_params()
+#     st.experimental_set_query_params() 

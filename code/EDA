@@ -1,0 +1,56 @@
+# fixed some errors in the code .
+# Step 4 : EDA 
+
+-->4.1 basic text statistics 
+
+# Add a column for text length (number of words)
+df["Text_Length"] = df["Cleaned Tokenized Feelings"].apply(len)
+
+# Count the number of unique words per row
+df["Unique_Words"] = df["Cleaned Tokenized Feelings"].apply(lambda x: len(set(x)))
+
+# Display summary statistics
+print(df[["Text_Length", "Unique_Words"]].describe())
+-------------------------------------------------------------------------------------------
+
+-->4.2 skewness and Kurtosis 
+
+from scipy.stats import skew, kurtosis
+
+# Calculate skewness (how asymmetric the distribution is)
+skewness = skew(df["Text_Length"])
+print(f"Skewness of text length: {skewness}")
+
+# Calculate kurtosis (how peaked the distribution is)
+kurt = kurtosis(df["Text_Length"])
+print(f"Kurtosis of text length: {kurt}")
+------------------------------------------------------------------------------------------
+
+-->4.3 word freq analysis
+
+from collections import Counter
+import itertools
+
+# Flatten all tokenized words into a single list
+all_words = list(itertools.chain(*df["Cleaned Tokenized Feelings"]))
+
+# Get word frequency
+word_freq = Counter(all_words)
+
+# Display top 10 most common words
+print(word_freq.most_common(10))
+---------------------------------------------------------------------------------------------
+
+-->4.4 Word cloud visualization 
+
+from wordcloud import WordCloud
+import matplotlib.pyplot as plt
+
+wordcloud = WordCloud(width=800, height=400, background_color="white").generate(" ".join(all_words))
+
+plt.figure(figsize=(10, 5))
+plt.imshow(wordcloud, interpolation="bilinear")
+plt.axis("off")
+plt.title("Word Cloud of Most Common Words")
+plt.show()
+

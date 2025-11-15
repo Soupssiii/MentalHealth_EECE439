@@ -1,0 +1,43 @@
+ Phase 1: Model Setup & Fine-Tuning
+Step 1: Install Required Libraries
+!pip install --upgrade openai
+
+Step 2: API Key Configuration
+import openai
+
+
+Step 3: Uploading & Preparing the Training Data
+Uploaded the fine-tuning dataset: cleaned_mental_health_chat_with_diagnosis.jsonl
+The dataset was structured in the ChatCompletion format required for gpt-3.5-turbo fine-tuning
+{
+  "messages": [
+    {"role": "system", "content": "You are a compassionate mental health assistant."},
+    {"role": "user", "content": "I feel anxious and tired lately."},
+    {"role": "assistant", "content": "That sounds difficult. Would you like to talk about what’s been making you feel this way?"}
+  ]
+}
+
+and it is uploaded using 
+with open("/content/cleaned_mental_health_chat_with_diagnosis.jsonl", "rb") as f:
+    file_response = openai.files.create(file=f, purpose="fine-tune")
+
+file_id = file_response.id
+print("File ID:", file_id)
+
+Step 4: Fine-Tuning the Model
+job = openai.fine_tuning.jobs.create(
+    training_file=file_id,
+    model="gpt-3.5-turbo"
+)
+
+print("Fine-tune Job ID:", job.id)
+The job id is ftjob-vzKBKHt6UORA1toJIqNOogRv
+
+Step 5: Monitoring Fine-Tuning Progress
+job_status = openai.fine_tuning.jobs.retrieve("ftjob-vzKBKHt6UORA1toJIqNOogRv")
+print("Fine-tune job status:", job_status.status)
+
+  53m 12s
+completed at 7:34 PM thats how much time it took 
+
+

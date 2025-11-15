@@ -1,0 +1,127 @@
+I fine-tuned Model 1 and made post-training improvements. 
+I also developed a sample Gradio UI to test the model.
+ For Model 2, I specifically focused on training related to personality disorders and depression
+At first , we should start with data cleaning ( handling missing values , conversion to categorical , normalization ...
+
+# Import necessary libraries
+import pandas as pd
+from sklearn.preprocessing import LabelEncoder
+
+# Load the Depression dataset
+depression_data = pd.read_excel('/content/490proj-Depression-Model2.xlsx')
+
+# Check the first few rows to verify the data
+print(depression_data.head())
+
+# Make sure all values are cleaned and string type in the 'Label' column for depression dataset
+depression_data['Label'] = depression_data['Label'].astype(str).str.strip().str.title()
+
+# Apply LabelEncoder to the 'Label' column
+label_encoder_depression = LabelEncoder()
+depression_data['Label'] = label_encoder_depression.fit_transform(depression_data['Label'])
+
+# Check the mapping of labels to numeric values
+label_mapping = dict(zip(label_encoder_depression.classes_, label_encoder_depression.transform(label_encoder_depression.classes_)))
+print(label_mapping)
+
+printing the columns
+# Check the column names to verify the correct column name for 'Label'
+print(depression_data.columns)
+
+ensuring everything is encoded
+# Display the rows from 80 to 100 to check if the 'Label' column is encoded correctly
+print(depression_data.loc[1:, ['Label']])
+
+# Check the unique values in the 'Label' column between rows 80 and 100 to confirm the encoding
+print(depression_data.loc[1:, 'Label'].unique())
+
+checking for missing values
+# Check for missing values in the dataset
+missing_values = depression_data.isnull().sum()
+
+# Display the columns with missing values and the number of missing values
+print(missing_values)
+
+Standardization
+from sklearn.preprocessing import StandardScaler
+
+# Define feature columns (everything except the label)
+X = depression_data.drop(columns=['Label'])
+y = depression_data['Label']  # Already encoded as 0/1
+
+# Apply standardization
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+# (Optional) Convert back to DataFrame to view
+import pandas as pd
+X_scaled_df = pd.DataFrame(X_scaled, columns=X.columns)
+X_scaled_df.head()
+
+Train-Validate-Test Data Split
+from sklearn.model_selection import train_test_split
+import numpy as np
+
+# First: split off the 15% test set
+X_temp, X_test, y_temp, y_test = train_test_split(
+    X_scaled, y, test_size=0.15, random_state=42)
+
+# Then: split the remaining 85% into 70% train, 15% val
+X_train, X_val, y_train, y_val = train_test_split(
+    X_temp, y_temp, test_size=0.1765, random_state=42)  # 0.1765 * 85% ≈ 15%
+
+# Ensure all are NumPy arrays with correct types
+X_train = np.array(X_train).astype(np.float32)
+X_val = np.array(X_val).astype(np.float32)
+X_test = np.array(X_test).astype(np.float32)
+
+y_train = np.array(y_train).astype(int)
+y_val = np.array(y_val).astype(int)
+y_test = np.array(y_test).astype(int)
+
+# Confirm shapes
+print("Train:", X_train.shape, y_train.shape)
+print("Val:  ", X_val.shape, y_val.shape)
+print("Test: ", X_test.shape, y_test.shape)
+
+Define the ANN Architecture
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Dense
+
+# Define the ANN architecture
+model = Sequential([
+    Dense(64, activation='relu', input_shape=(X_train.shape[1],)),  # Input + first hidden layer
+    Dense(32, activation='relu'),                                   # Second hidden layer
+    Dense(1, activation='sigmoid')                                  # Output layer for binary class
+])
+
+Compiling the model
+model.compile(
+    optimizer='adam',
+    loss='binary_crossentropy',
+    metrics=['accuracy']
+)
+
+Training the model
+
+history = model.fit(
+    X_train, y_train,
+    epochs=30,
+    batch_size=32,
+    validation_data=(X_val, y_val)
+) 
+Evaluating the Model
+
+# Evaluate the model on the test set
+test_loss, test_accuracy = model.evaluate(X_test, y_test)
+
+print(f"\n🧪 Test Accuracy: {test_accuracy:.4f}")
+print(f"🧪 Test Loss: {test_loss:.4f}")
+
+
+
+
+SAME CODE FOR PERSONALITY DISORDER 
+
+
+

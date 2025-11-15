@@ -1,0 +1,15 @@
+# Do not upload secrets
+.env
+.env.local
+
+# Do not upload Python virtual environments
+venv/
+ENV/
+env/
+
+# Do not upload __pycache__
+__pycache__/
+
+# Do not upload OS files
+*.DS_Store
+Thumbs.db
